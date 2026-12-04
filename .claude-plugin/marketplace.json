@@ -8,7 +8,7 @@
     {
       "name": "pr-review",
       "source": "./plugins/pr-review",
-      "description": "Senior-dev PR review: plain summary, verified bugs as JSON with criticality, a merge verdict, and --comment to draft a pending GitHub review."
+      "description": "Senior-dev PR review: plain summary, verified bugs as JSON with criticality, a merge verdict, --comment to draft a pending GitHub review, and --ui to test the change in the running app."
     }
   ]
 }

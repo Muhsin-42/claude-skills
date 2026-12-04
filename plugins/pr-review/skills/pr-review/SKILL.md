@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Senior-dev PR review — plain-language summary of what the PR does, real bugs / breaking changes / standards violations as JSON with criticality, and a final merge verdict. Use when the user says "/pr-review", "review this PR", or passes a PR number, branch, or URL. `/pr-review --comment #1 #3` drafts short inline comments for those findings as a pending (unsubmitted) review.
+description: Senior-dev PR review — plain-language summary of what the PR does, real bugs / breaking changes / standards violations as JSON with criticality, and a final merge verdict. Use when the user says "/pr-review", "review this PR", or passes a PR number, branch, or URL. `/pr-review --comment #1 #3` drafts short inline comments for those findings as a pending (unsubmitted) review. `/pr-review --ui [web|mobile]` also runs the app locally and tests the changed feature in the UI (happy path + edge cases), even for a backend-only change.
 ---
 
 # PR review (senior dev, no noise)
@@ -35,6 +35,11 @@ these exist:
 - Standards or convention docs relevant to the change (API, language style,
   testing, git workflow, …).
 - Any architecture decision records (ADRs) the change touches or contradicts.
+- **`.claude/pr-review.md`** — the repo's own review notes for this skill:
+  extra checks, how to rate severity for its domain, and (under a
+  `## UI testing` heading) how to run and sign in to the app for `--ui`. Treat
+  its rules as part of the review. It adds to the checks below; it never
+  turns off the verification rule or the output format.
 
 If the repo has none of these, judge by the conventions the existing code
 clearly follows.
@@ -61,7 +66,7 @@ For each candidate finding, verify it before reporting: trace the code path
 and confirm it really breaks. If you can't describe a concrete scenario where
 it goes wrong, drop it.
 
-## 4. Output format (exactly these three sections)
+## 4. Output format (exactly these three sections, plus §6's with `--ui`)
 
 ### 1. What this PR does
 
@@ -83,7 +88,7 @@ With nothing found, call it with `[]` and print `[]`. Map each finding:
 - `summary` → `"<Criticality>: <description> Fix: <fix>"`, e.g.
   `"High: loadLive has no stale-response guard. Fix: drop responses older than the latest request."`
 - `failure_scenario` → the impact as a concrete scenario (inputs/state → what breaks)
-- `category` → the type (`bug`, `breaking-change`, `security`, `standards`, `missing-test`)
+- `category` → the type (`bug`, `breaking-change`, `security`, `standards`, `missing-test`, `ui-bug`)
 - `verdict` → `"CONFIRMED"` (you only report findings you traced)
 
 A finding's id is its 1-based position in that list (used by `--comment`).
@@ -98,7 +103,7 @@ item:
     "id": 1,
     "title": "Short name of the problem",
     "criticality": "critical | high | medium | low",
-    "type": "bug | breaking-change | security | standards | missing-test",
+    "type": "bug | breaking-change | security | standards | missing-test | ui-bug",
     "file": "path/to/file.py",
     "line": 42,
     "description": "Plain simple language: what is wrong and when it happens.",
@@ -122,6 +127,15 @@ language — write it the way you'd explain it to a teammate over chat.
 
 One clear verdict line — **Yes**, **Yes, after fixing #…**, or **No** —
 followed by one or two sentences on why.
+
+If this run had no `--ui` and the change shows up somewhere a user can see it
+(a screen, a form, a list, or an API a screen calls), end with one line naming
+the surface, e.g. *"This changes the Users page: `/pr-review --ui web` to
+test it in the browser."* Skip that line for changes no user can see (CI,
+docs, refactors with no behaviour change, infra).
+
+With `--ui`, a fourth section, **4. UI test**, follows (see §6), and the
+verdict takes its results into account.
 
 ## 5. `--comment` mode — draft inline comments as a pending review
 
@@ -183,3 +197,115 @@ Use backticks for identifiers. Don't mention Claude, AI, or the finding id.
    text), any that couldn't be anchored, and a reminder that the review is
    pending — open the PR's "Files changed", hit **Submit review**, choose
    **Request changes**.
+
+## 6. `--ui` mode — test the change in the running app
+
+```
+/pr-review --ui              # review, then test in whichever UI the change shows up in
+/pr-review --ui web          # force the web app (browser)
+/pr-review --ui mobile       # force the mobile app (iOS Simulator)
+/pr-review 283 --ui web      # combines with any target
+/pr-review --ui              # after a review in this conversation: test only, reuse that review
+```
+
+The point is to see the feature actually work, not just read it. A
+backend-only change still gets tested through the screen that calls it.
+
+### 6.1 Pick the surface
+
+- `web` / `mobile` given → use it.
+- Nothing given → infer it from the diff and `.claude/pr-review.md`:
+  frontend files decide it directly; for a backend change, find which
+  screens call the changed endpoints (search the web and mobile code for the
+  route) and use that one. If both surfaces use it, test web and say mobile
+  wasn't covered. If no screen uses it yet, say so and stop the UI part:
+  don't invent a way to reach it.
+- Mobile runs only in the **iOS Simulator** (the simulator tool). Android
+  emulators and real devices aren't supported here; say so if asked.
+
+### 6.2 Get the PR's code running
+
+- The UI must run **the PR's code**. If the target is the current branch,
+  use the working tree as it is.
+- If it's another branch or PR, **don't check out or switch branches
+  yourself**. Ask the user whether to check it out here (`gh pr checkout
+  <n>`), in a separate worktree, or to stop. Only go on after their yes.
+- Start the app the way the repo says: the `## UI testing` section of
+  `.claude/pr-review.md` first, then `.claude/launch.json` (start each entry
+  with the preview tool, never with a background shell), then the repo's
+  README / task runner. Apply pending migrations if the repo's notes say so.
+- **Local, or a staging host the user named, only. Never production**, even
+  if a config points there. If the only reachable backend is production, stop
+  and say so.
+
+### 6.3 Sign in and data
+
+- Sign in with the repo's **test accounts**: seeds, fixtures, dev logins,
+  or OTPs read from local logs, as `.claude/pr-review.md` describes. Never
+  ask for or use someone's real credentials. Don't print credential values in
+  the report.
+- Create the data each scenario needs through the app itself (or the local
+  API), and name it so it's obviously test data (`PR-review test …`).
+- If a feature flag hides the change, turn it on locally the way the repo's
+  notes say, and test the flag-off case too (it's usually a required edge).
+
+### 6.4 Test plan
+
+From the diff, write a short plan before testing: **one happy path plus 3–6
+edge cases**, chosen from what this change actually touches. Good sources:
+
+- the conditions in the changed code (each `if`/validation/permission check is
+  a candidate case);
+- empty and boundary input (nothing, too long, duplicates, past/future dates);
+- the wrong role or another tenant/account (should be refused or hidden);
+- the feature flag off;
+- the API failing or slow (error state shown, no stuck spinner);
+- refresh / back navigation / a second tab (state survives or reloads right);
+- web: a narrow phone-width viewport if the screen is responsive;
+- mobile: offline then back online, if the flow is meant to work offline.
+
+Don't test things the PR doesn't touch. Max ~8 scenarios. Show the plan in
+a few lines, then run it straight away (don't wait for approval).
+
+### 6.5 Run it
+
+- **Web**: the built-in browser. Read pages with `read_page` /
+  `get_page_text`; click with refs; check `read_console_messages` and
+  `read_network_requests` for errors on every scenario; take one screenshot
+  per scenario as evidence.
+- **Mobile**: `attach` the simulator panel first, build the app for the
+  simulator with the repo's command, `launch` it, then tap / type and
+  screenshot through the simulator tool.
+- Watch the backend logs too (the preview tool's logs): a 500 behind a UI
+  that looks fine is still a failure.
+- When something fails, check it's real before reporting: retry once, rule
+  out bad test data or setup, then find the cause in the code if you can.
+  Failures caused by your setup are **not** findings; report them as
+  "couldn't test".
+
+### 6.6 Report — section **4. UI test**
+
+```
+Surface: web (local, PR #283 code) · Signed in as: test ho_admin
+
+| # | Scenario                         | Expected                    | Result |
+|---|----------------------------------|-----------------------------|--------|
+| 1 | Create user as security admin    | Saved, shows in list        | ✅ |
+| 2 | Same phone number twice          | Inline "already exists"     | ❌ 500, generic toast |
+| 3 | Flag off                         | Menu item hidden, URL 404   | ✅ |
+| 4 | Offline exit replay              | —                           | ⚠️ couldn't test: no Android |
+```
+
+- ✅ passed · ❌ failed · ⚠️ couldn't test (say why in a few words).
+- Every ❌ also goes into **2. Bugs found** as a finding with `type: ui-bug`
+  (in `ReportFindings` and the JSON), anchored on the code line that causes
+  it, with the steps to reproduce in `description`. Rate it like any other
+  finding.
+- Share the screenshots of failures with the user; for passes, one overview
+  screenshot is enough.
+
+### 6.7 Clean up
+
+Stop the servers you started, reset any viewport you changed, and leave the
+user's checkout on the branch it was on. Local test data can stay; list what
+you created, and say whether flags you turned on locally are still on.
