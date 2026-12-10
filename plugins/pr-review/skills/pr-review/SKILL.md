@@ -241,7 +241,7 @@ backend-only change still gets tested through the screen that calls it.
 ### 6.3 Sign in and data
 
 - Sign in with the repo's **test accounts**: seeds, fixtures, dev logins,
-  or OTPs read from local logs, as `.claude/pr-review.md` describes. Never
+  or one-time codes printed in local logs, as `.claude/pr-review.md` describes. Never
   ask for or use someone's real credentials. Don't print credential values in
   the report.
 - Create the data each scenario needs through the app itself (or the local
@@ -257,7 +257,7 @@ edge cases**, chosen from what this change actually touches. Good sources:
 - the conditions in the changed code (each `if`/validation/permission check is
   a candidate case);
 - empty and boundary input (nothing, too long, duplicates, past/future dates);
-- the wrong role or another tenant/account (should be refused or hidden);
+- the wrong role, or another user's / account's data (should be refused or hidden);
 - the feature flag off;
 - the API failing or slow (error state shown, no stuck spinner);
 - refresh / back navigation / a second tab (state survives or reloads right);
@@ -286,14 +286,14 @@ a few lines, then run it straight away (don't wait for approval).
 ### 6.6 Report — section **4. UI test**
 
 ```
-Surface: web (local, PR #283 code) · Signed in as: test ho_admin
+Surface: web (local, PR #123 code) · Signed in as: test admin
 
 | # | Scenario                         | Expected                    | Result |
 |---|----------------------------------|-----------------------------|--------|
-| 1 | Create user as security admin    | Saved, shows in list        | ✅ |
-| 2 | Same phone number twice          | Inline "already exists"     | ❌ 500, generic toast |
-| 3 | Flag off                         | Menu item hidden, URL 404   | ✅ |
-| 4 | Offline exit replay              | —                           | ⚠️ couldn't test: no Android |
+| 1 | Create an item as an admin       | Saved, shows in list        | ✅ |
+| 2 | Same name twice                  | Inline "already exists"     | ❌ 500, generic toast |
+| 3 | Signed in as a read-only user    | Create button hidden, 403   | ✅ |
+| 4 | Offline, then back online        | —                           | ⚠️ couldn't test: no Android emulator |
 ```
 
 - ✅ passed · ❌ failed · ⚠️ couldn't test (say why in a few words).
